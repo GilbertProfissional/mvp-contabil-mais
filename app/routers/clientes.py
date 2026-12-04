@@ -1,43 +1,70 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Depends
+from pydantic import BaseModel, Field, ConfigDict
+from sqlalchemy.orm import Session
+
+from app.database import get_db
+from app.models.cliente import Cliente as ClienteModel
 
 router = APIRouter(prefix="/clientes", tags=["Clientes"])
 
-clientes = {}
-proximo_id = 1
 
-
-class Cliente(BaseModel):
+class ClienteCreate(BaseModel):
     nome: str = Field(min_length=2, max_length=150)
     cnpj: str = Field(min_length=14, max_length=18)
     email: str | None = None
 
 
-@router.post("/")
-def cadastrar_cliente(cliente: Cliente):
-    global proximo_id
+class ClienteResponse(BaseModel):
+    id: int
+    nome: str
+    cnpj: str
+    email: str | None
 
-    for cadastrado in clientes.values():
-        if cadastrado["cnpj"] == cliente.cnpj:
-            raise HTTPException(status_code=409, detail="CNPJ já cadastrado.")
+    model_config = ConfigDict(from_attributes=True)
 
-    novo_cliente = {"id": proximo_id, **cliente.model_dump()}
-    clientes[proximo_id] = novo_cliente
-    proximo_id += 1
+
+@router.post("/", response_model=ClienteResponse)
+def cadastrar_cliente(
+    cliente: ClienteCreate,
+    db: Session = Depends(get_db)
+):
+    existente = db.query(ClienteModel).filter(
+        ClienteModel.cnpj == cliente.cnpj
+    ).first()
+
+    if existente:
+        raise HTTPException(
+            status_code=409,
+            detail="CNPJ já cadastrado."
+        )
+
+    novo_cliente = ClienteModel(**cliente.model_dump())
+
+    db.add(novo_cliente)
+    db.commit()
+    db.refresh(novo_cliente)
 
     return novo_cliente
 
 
-@router.get("/")
-def listar_clientes():
-    return list(clientes.values())
+@router.get("/", response_model=list[ClienteResponse])
+def listar_clientes(db: Session = Depends(get_db)):
+    return db.query(ClienteModel).all()
 
 
-@router.get("/{cliente_id}")
-def consultar_cliente(cliente_id: int):
-    cliente = clientes.get(cliente_id)
+@router.get("/{cliente_id}", response_model=ClienteResponse)
+def consultar_cliente(
+    cliente_id: int,
+    db: Session = Depends(get_db)
+):
+    cliente = db.query(ClienteModel).filter(
+        ClienteModel.id == cliente_id
+    ).first()
 
     if cliente is None:
-        raise HTTPException(status_code=404, detail="Cliente não encontrado.")
+        raise HTTPException(
+            status_code=404,
+            detail="Cliente não encontrado."
+        )
 
     return cliente
