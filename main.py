@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from fastapi.responses import FileResponse
+from pathlib import Path
 from app.database import Base, engine
 from app.models import cliente, obrigacao
 from app.routers import clientes, obrigacoes
@@ -23,6 +25,10 @@ def inicio():
     }
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def verificar_sistema():
     return {"status": "online"}
+@app.get("/painel", include_in_schema=False)
+def exibir_painel():
+    caminho = Path(__file__).resolve().parent / "app" / "templates" / "painel.html"
+    return FileResponse(caminho)
