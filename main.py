@@ -25,7 +25,7 @@ def inicio():
     }
 
 
-@app.get("/health")
+@app.api_route("/health", methods=["GET", "HEAD"])
 def verificar_sistema():
     return {"status": "online"}
 @app.get("/painel", include_in_schema=False)
